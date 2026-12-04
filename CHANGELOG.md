@@ -8,6 +8,7 @@
   (più le spunte nel file del task), mai `git add -A`.
 - `TASKFLOW_ME`: nome owner per agente, anche con la stessa identità git.
 - `finish`/`pause` senza id: se non sei su un ramo task usa il tuo unico task in corso.
+- CI GitLab: `alpine/git` con entrypoint vuoto e `safe.directory` (prima il job non eseguiva lo script).
 
 ## 1.1.0
 - `finish` e `pause` controllano **prima** di toccare rami e develop che il task sia in-progress e tuo,

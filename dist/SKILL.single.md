@@ -646,8 +646,12 @@ jobs:
 ### `CI GitLab — .gitlab-ci.yml`
 ```yaml
 taskflow:
-  image: alpine/git
-  before_script: [apk add --no-cache bash]
+  image:
+    name: alpine/git
+    entrypoint: [""]   # l'immagine ha "git" come entrypoint: senza questo lo script non gira
+  before_script:
+    - apk add --no-cache bash
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
   script:
     - bash tools/task.sh check
     - '[ -z "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" ] || (git fetch origin $CI_MERGE_REQUEST_TARGET_BRANCH_NAME && bash tools/task.sh check --against origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME)'
