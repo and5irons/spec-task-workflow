@@ -4,8 +4,10 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 PASS=0; FAILN=0
-t() { local name="$1"; shift; if timeout 30 "$@" >"$T/out" 2>&1; then PASS=$((PASS+1)); echo "  ok   $name"; else FAILN=$((FAILN+1)); echo "  FAIL $name"; sed 's/^/       /' "$T/out" | tail -8; fi; }
-nt() { local name="$1"; shift; if timeout 30 "$@" >"$T/out" 2>&1; then FAILN=$((FAILN+1)); echo "  FAIL $name (doveva fallire)"; else PASS=$((PASS+1)); echo "  ok   $name"; fi; }
+# timeout non esiste su macOS: usa gtimeout se c'è, altrimenti esegue senza limite
+if command -v timeout >/dev/null; then TO="timeout 30"; elif command -v gtimeout >/dev/null; then TO="gtimeout 30"; else TO=""; fi
+t() { local name="$1"; shift; if $TO "$@" >"$T/out" 2>&1; then PASS=$((PASS+1)); echo "  ok   $name"; else FAILN=$((FAILN+1)); echo "  FAIL $name"; sed 's/^/       /' "$T/out" | tail -8; fi; }
+nt() { local name="$1"; shift; if $TO "$@" >"$T/out" 2>&1; then FAILN=$((FAILN+1)); echo "  FAIL $name (doveva fallire)"; else PASS=$((PASS+1)); echo "  ok   $name"; fi; }
 g() { git -C "$1" "${@:2}"; }
 
 git init -q --bare "$T/remote.git"
