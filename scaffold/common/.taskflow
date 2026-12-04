@@ -1,0 +1,4 @@
+# Configurazione del flusso spec/task (letta da tools/task.sh)
+BASE_BRANCH=develop
+REMOTE=origin
+BRANCH_PREFIX=task/

@@ -1,0 +1,6 @@
+taskflow:
+  image: alpine/git
+  before_script: [apk add --no-cache bash]
+  script:
+    - bash tools/task.sh check
+    - '[ -z "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" ] || (git fetch origin $CI_MERGE_REQUEST_TARGET_BRANCH_NAME && bash tools/task.sh check --against origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME)'

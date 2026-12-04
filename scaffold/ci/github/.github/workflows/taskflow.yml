@@ -1,0 +1,17 @@
+name: taskflow
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Spec e task coerenti
+        run: bash tools/task.sh check
+      - name: Spec congelate non modificate nella PR
+        if: github.event_name == 'pull_request'
+        run: bash tools/task.sh check --against origin/${{ github.base_ref }}
