@@ -113,7 +113,10 @@ t "locale: finish -- file" env TASKFLOW_ME=$VINCE bash tools/task.sh finish T-00
 t "locale: committato solo il mio file" bash -c "git -C $W show develop:mio.txt >/dev/null && ! git -C $W show develop:altrui.txt 2>/dev/null"
 t "locale: file altrui intatto e non tracciato" bash -c "test -f $W/altrui.txt && git -C $W status --short | grep -q '?? altrui.txt'"
 t "locale: T-002-01 done" bash -c "bash $W/tools/task.sh list | grep -q 'T-002-01 *done'"
-t "locale: claim T-002-02" env TASKFLOW_ME=agente-b bash tools/task.sh claim T-002-02
+echo "- [x] spunta in corso" >> $W/tasks/SPEC-002/T-002-01-*.md
+t "locale: claim T-002-02 con un task file altrui modificato" env TASKFLOW_ME=agente-b bash tools/task.sh claim T-002-02
+t "locale: il task file altrui resta modificato e non committato" bash -c "git -C $W status --short | grep -q 'T-002-01'"
+g $W checkout -q -- tasks/SPEC-002/
 echo "wip" > $W/wip2.txt
 t "locale: pause -- file (senza id: unico task in corso)" env TASKFLOW_ME=agente-b bash tools/task.sh pause "mi fermo" -- wip2.txt
 t "locale: T-002-02 suspended" bash -c "bash $W/tools/task.sh list | grep -q 'T-002-02 *suspended'"

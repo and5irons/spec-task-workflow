@@ -133,6 +133,9 @@ require_base() {
   [ "$cur" = "$BASE_BRANCH" ] || die "Operazione da fare su '$BASE_BRANCH' (sei su '$cur').
   Committa/pusha il lavoro sul tuo ramo, poi: git switch $BASE_BRANCH"
   git diff --cached --quiet || die "Hai modifiche in stage: committale o toglile prima."
+  # Modalità locale: la cartella è condivisa, un task file modificato da un altro agente (es. spunte) non deve
+  # bloccare tutti. Ogni operazione committa solo i propri file (pathspec), quindi basta l'assenza di stage.
+  [ "$PUSH" = 0 ] && return 0
   git diff --quiet -- "$SPECS_DIR" "$TASKS_DIR" || die "Modifiche non committate in $SPECS_DIR/ o $TASKS_DIR/: sistemale prima."
   [ -z "$(git ls-files --others --exclude-standard -- "$SPECS_DIR" "$TASKS_DIR")" ] || die "File nuovi non committati in $SPECS_DIR/ o $TASKS_DIR/: committali e pushali prima (i colleghi devono vederli)."
 }

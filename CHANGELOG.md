@@ -8,6 +8,7 @@
   (più le spunte nel file del task), mai `git add -A`.
 - `TASKFLOW_ME`: nome owner per agente, anche con la stessa identità git.
 - `finish`/`pause` senza id: se non sei su un ramo task usa il tuo unico task in corso.
+- Modalità locale: un task file modificato da un altro agente (es. spunte in corso) non blocca più `freeze`/`claim`/`finish`.
 - CI GitLab: `alpine/git` con entrypoint vuoto e `safe.directory` (prima il job non eseguiva lo script).
 
 ## 1.1.0
