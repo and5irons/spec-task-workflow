@@ -8,6 +8,17 @@ Tutto passa da `tools/task.sh` (su Windows: Git Bash).
 - `develop` — integrazione. Qui vivono anche le prenotazioni dei task (commit di metadati).
 - `task/T-NNN-NN-slug` — un ramo per task, PR verso `develop`.
 
+### Modalità locale (più agenti nella stessa cartella)
+Se `.taskflow` ha `PUSH=0` e `BRANCHES=0` (installazione con `--local`):
+- `freeze`, `claim`, `finish`, `pause`, `release` fanno **solo commit locali** su `develop`: niente push automatici,
+  niente pipeline a ogni prenotazione. Due operazioni contemporanee sono serializzate da `.git/taskflow.lock`:
+  se due agenti prenotano lo stesso task, il secondo si ferma. **Si pusha quando si vuole.**
+- Niente rami: si lavora tutti su `develop`. Il lock sui file sono i "File toccati" del task + le dipendenze.
+- Ogni agente usa un suo nome owner: `export TASKFLOW_ME=claude-code` (o `codex`, `andrea`…).
+- Chiudere: `task.sh finish T-NNN-NN -- file1 file2` → committa **solo** quei file (+ le spunte nel file del task) e chiude.
+  Sospendere: `task.sh pause T-NNN-NN "motivo" -- file…`.
+- Mai `git add -A`, `git add .`, `git commit -a`, `git stash`, `git checkout -- .`, `git reset --hard`: tocchi il lavoro dell'altro agente.
+
 ## Ciclo
 
 ```

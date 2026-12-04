@@ -6,6 +6,7 @@
 #   --stack godot|generic    template e CLAUDE.md adatti al progetto (default: generic)
 #   --base  <ramo>           ramo di integrazione (default: develop)
 #   --ci    github|gitlab|none   workflow di controllo (default: github)
+#   --local                  modalità locale: più agenti nella stessa cartella (PUSH=0 BRANCHES=0)
 #   --update                 aggiorna solo tools/ e WORKFLOW.md (mantiene specs, tasks, .taskflow, CLAUDE.md)
 #   --force                  sovrascrive anche i file già presenti
 #
@@ -13,7 +14,7 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")" && pwd)/scaffold"
-STACK=generic; BASE=develop; CI=github; UPDATE=0; FORCE=0; TARGET=""
+STACK=generic; BASE=develop; CI=github; UPDATE=0; FORCE=0; LOCAL=0; TARGET=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -21,8 +22,9 @@ while [ $# -gt 0 ]; do
     --base)  BASE="${2:-}"; shift ;;
     --ci)    CI="${2:-}"; shift ;;
     --update) UPDATE=1 ;;
+    --local) LOCAL=1 ;;
     --force) FORCE=1 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     -*) echo "✗ Opzione sconosciuta: $1" >&2; exit 1 ;;
     *) TARGET="$1" ;;
   esac
@@ -68,8 +70,9 @@ fi
 
 # --- 2. configurazione
 if [ ! -e .taskflow ] || [ "$FORCE" = 1 ]; then
-  printf '# Configurazione del flusso spec/task (letta da tools/task.sh)\nBASE_BRANCH=%s\nREMOTE=origin\nBRANCH_PREFIX=task/\n' "$BASE" > .taskflow
-  ok ".taskflow (base: $BASE)"
+  P=1; [ "$LOCAL" = 1 ] && P=0
+  sed -e "s/^BASE_BRANCH=.*/BASE_BRANCH=$BASE/" -e "s/^PUSH=.*/PUSH=$P/" -e "s/^BRANCHES=.*/BRANCHES=$P/" "$SRC/common/.taskflow" > .taskflow
+  ok ".taskflow (base: $BASE$([ "$LOCAL" = 1 ] && echo ', modalità locale'))"
 else
   info "Esiste già, lo lascio: .taskflow"
 fi

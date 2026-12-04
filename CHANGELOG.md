@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0
+- **Modalità locale** per più agenti nella stessa cartella (`.taskflow`: `PUSH=0`, `BRANCHES=0`; installer `--local`):
+  `freeze`/`claim`/`finish`/`pause`/`release` fanno solo commit locali, serializzati da un mutex `.git/taskflow.lock`
+  (due claim contemporanei: uno solo vince). Niente push automatici → niente pipeline a ogni prenotazione; si pusha quando si vuole.
+- Senza rami: `finish T-NNN-NN -- file…` e `pause T-NNN-NN "motivo" -- file…` committano **solo** i file indicati
+  (più le spunte nel file del task), mai `git add -A`.
+- `TASKFLOW_ME`: nome owner per agente, anche con la stessa identità git.
+- `finish`/`pause` senza id: se non sei su un ramo task usa il tuo unico task in corso.
+
 ## 1.1.0
 - `finish` e `pause` controllano **prima** di toccare rami e develop che il task sia in-progress e tuo,
   leggendo lo stato da develop remoto (sul ramo task il file può essere vecchio, es. task ripreso da un collega).

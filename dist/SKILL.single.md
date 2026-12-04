@@ -15,7 +15,8 @@ la documentazione per gli umani è nel `README.md` e, una volta installata, in `
 1. Ispeziona il repo: `git remote -v`, `git branch -a`. Ramo di integrazione = `develop` se esiste, altrimenti
    chiedi (o `main`). Hosting GitHub → `--ci github`, GitLab → `--ci gitlab`.
 2. Esegui l'installer **dalla cartella di questa skill**, sul progetto:
-   `bash <cartella-skill>/install.sh --stack godot|generic --base <ramo> --ci github|gitlab|none <progetto>`
+   `bash <cartella-skill>/install.sh --stack godot|generic --base <ramo> --ci github|gitlab|none [--local] <progetto>`
+   (`--local` se più agenti lavorano nella stessa cartella dello stesso PC: niente push automatici né rami)
    (stack `godot`: `.gdignore`, `.godot/` in `.gitignore`, template e regole Godot; `generic` per il resto).
    Se la skill non ha i file su disco (es. sull'account Claude), crea **identici** i file della sezione
    "File da creare" qui sotto, `chmod +x tools/task.sh tools/hooks/pre-commit`, e per Godot aggiungi
@@ -39,6 +40,10 @@ la documentazione per gli umani è nel `README.md` e, una volta installata, in `
 - **Chiudere**: `finish` dal ramo del task — commit, push, merge su develop, push, task `done`. Un solo comando.
 - **Sospendere**: `pause "motivo"` — salva e pusha il ramo, libera il task; chi lo riprende con `claim` lo ritrova.
 - `finish`/`pause` su un task non tuo si fermano prima di toccare develop; `--force` solo se l'utente dice che è concordato.
+- **Modalità locale** (`.taskflow` con `PUSH=0 BRANCHES=0`, installer `--local`): più agenti nella stessa cartella.
+  Lock = commit locale serializzato da `.git/taskflow.lock`, niente push né rami; usa sempre il tuo
+  `TASKFLOW_ME=<nome-agente>`; chiudi con `finish T-NNN-NN -- <solo i tuoi file>`; mai `git add -A`/`stash`/`reset --hard`;
+  non pushare (lo fa l'utente quando vuole). Su zsh elenca i file per esteso: `F="a b"; git add $F` non si spezza.
 - Mai modificare a mano `status/owner/claimed_at/branch` o il blocco `## Log`.
 - Prima di `finish`: spunta nel file del task solo i criteri davvero verificati, gli altri restano aperti con una nota.
 
@@ -53,12 +58,13 @@ la documentazione per gli umani è nel `README.md` e, una volta installata, in `
 | `X: unbound variable` su macOS | Bash 3.2: una variabile seguita da un carattere non ASCII (es. `$br…`). Usa sempre `${br}`. |
 | `.lock` sotto `.git` dopo un errore | Un git interrotto: se nessun git è in corso, togli il file `.lock` indicato. |
 | Hook non scatta | Ogni clone: `bash tools/task.sh install-hooks`. |
+| `Un'altra operazione task.sh è in corso` | Modalità locale: l'altro agente sta prenotando/chiudendo. Riprova; se è rimasto appeso, `rmdir .git/taskflow.lock`. |
 
 Test della skill: `bash tests/test.sh` (remoto locale, due colleghi, corsa sul claim).
 
 ## File da creare
 
-Versione 1.1.0. Copia esatta della cartella `scaffold/`: non modificare questa sezione a mano, rigenerala con `tools/build-single.py`.
+Versione 1.2.0. Copia esatta della cartella `scaffold/`: non modificare questa sezione a mano, rigenerala con `tools/build-single.py`.
 
 ### `.taskflow`
 ```bash
@@ -66,6 +72,10 @@ Versione 1.1.0. Copia esatta della cartella `scaffold/`: non modificare questa s
 BASE_BRANCH=develop
 REMOTE=origin
 BRANCH_PREFIX=task/
+# Modalità locale — più agenti nella stessa cartella: PUSH=0 (lock = commit locale, niente push automatici)
+# e BRANCHES=0 (niente rami task, si lavora tutti su BASE_BRANCH). Default: 1 e 1.
+PUSH=1
+BRANCHES=1
 ```
 
 ### `tools/task.sh`
@@ -77,12 +87,17 @@ BRANCH_PREFIX=task/
 # Il "lock" di un task è un commit pushato sul ramo di integrazione (BASE_BRANCH):
 # se due persone prenotano lo stesso task, il secondo push viene rifiutato
 # (non fast-forward), lo script riallinea, vede il task già preso e si ferma.
+#
+# Modalità locale (.taskflow: PUSH=0 BRANCHES=0) — più agenti/persone nella STESSA cartella:
+# il lock è un commit locale su BASE_BRANCH, serializzato da un mutex (.git/taskflow.lock);
+# niente pull/push automatici (si pusha quando si vuole), niente rami task.
+# TASKFLOW_ME=<nome> distingue gli owner quando condividono la stessa identità git.
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "✗ Non sei in un repository git" >&2; exit 1; }
 cd "$ROOT"
 
-BASE_BRANCH=develop; REMOTE=origin; BRANCH_PREFIX=task/
+BASE_BRANCH=develop; REMOTE=origin; BRANCH_PREFIX=task/; PUSH=1; BRANCHES=1
 [ -f .taskflow ] && . ./.taskflow
 SPECS_DIR=specs; TASKS_DIR=tasks
 SPEC_STATUSES="draft frozen done"
@@ -93,7 +108,7 @@ die()  { echo "✗ $*" >&2; exit 1; }
 info() { echo "→ $*"; }
 ok()   { echo "✓ $*"; }
 now()  { date -u +%Y-%m-%dT%H:%MZ; }
-me()   { local n; n="$(git config user.name || true)"; [ -n "$n" ] || n="$(git config user.email || true)"; [ -n "$n" ] || die "Configura git user.name"; echo "$n"; }
+me()   { [ -n "${TASKFLOW_ME:-}" ] && { echo "$TASKFLOW_ME"; return; }; local n; n="$(git config user.name || true)"; [ -n "$n" ] || n="$(git config user.email || true)"; [ -n "$n" ] || die "Configura git user.name"; echo "$n"; }
 slug() { echo "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C sed 's/[^a-z0-9]/-/g; s/--*/-/g; s/^-//; s/-$//' | cut -c1-40; }
 esc() { printf '%s' "$1" | sed 's/[\/&|]/\\&/g'; }
 in_list() { local x="$1"; shift; for i in $*; do [ "$i" = "$x" ] && return 0; done; return 1; }
@@ -121,11 +136,31 @@ require_base() {
   git diff --quiet -- "$SPECS_DIR" "$TASKS_DIR" || die "Modifiche non committate in $SPECS_DIR/ o $TASKS_DIR/: sistemale prima."
   [ -z "$(git ls-files --others --exclude-standard -- "$SPECS_DIR" "$TASKS_DIR")" ] || die "File nuovi non committati in $SPECS_DIR/ o $TASKS_DIR/: committali e pushali prima (i colleghi devono vederli)."
 }
-sync_base() { git pull -q --rebase --autostash "$REMOTE" "$BASE_BRANCH" || die "Pull fallito: risolvi e riprova."; }
+sync_base() { [ "$PUSH" = 0 ] && return 0; git pull -q --rebase --autostash "$REMOTE" "$BASE_BRANCH" || die "Pull fallito: risolvi e riprova."; }
+
+# Mutex di cartella: due task.sh nella stessa cartella non modificano spec/task insieme.
+LOCKDIR=".git/taskflow.lock"
+lock() {
+  local i
+  for i in $(seq 1 50); do
+    if mkdir "$LOCKDIR" 2>/dev/null; then trap 'rmdir "$LOCKDIR" 2>/dev/null || true' EXIT; return 0; fi
+    sleep 0.2
+  done
+  die "Un'altra operazione task.sh è in corso ($LOCKDIR). Se è rimasta appesa: rmdir $LOCKDIR"
+}
 
 # Esegue: sync → $apply (valida+modifica, stampa i file toccati) → commit → push. Ritenta se il push è rifiutato.
+# Con PUSH=0: solo $apply → commit locale (il lock è il commit, serializzato dal mutex).
 transact() {
   local msg="$1" apply="$2" try files
+  lock
+  if [ "$PUSH" = 0 ]; then
+    files="$($apply)" || exit 1
+    # shellcheck disable=SC2086
+    git add -- $files
+    git commit -q -m "$msg" -- $files
+    return 0
+  fi
   for try in 1 2 3; do
     sync_base
     files="$($apply)" || exit 1
@@ -198,7 +233,7 @@ cmd_claim() {
   require_base; transact "task($ID): claim by $(me)" _claim_apply
   local tf br; tf="$(task_file "$ID")"; br="$(fm_get "$tf" branch)"
   ok "$ID prenotato da $(me)."
-  if [ "${2:-}" != "--no-branch" ]; then
+  if [ "$BRANCHES" = 1 ] && [ "${2:-}" != "--no-branch" ]; then
     if git ls-remote --exit-code --heads "$REMOTE" "$br" >/dev/null 2>&1; then
       git fetch -q "$REMOTE" "$br" && git switch -q -c "$br" --track "$REMOTE/$br" 2>/dev/null || git switch -q "$br"
       ok "Ripreso il ramo esistente $br (task sospeso in precedenza)."
@@ -228,7 +263,7 @@ cmd_release() {
     --done) MODE=done ;; --suspend) MODE=suspend; REASON="${2:-}"; shift ;; --force) FORCE=1 ;; esac; shift; done
   [ -n "$ID" ] && [ -n "$MODE" ] || die "Uso: task.sh release T-NNN-NN --done | --suspend \"motivo\" [--force]"
   [ "$MODE" = suspend ] && [ -z "$REASON" ] && die "Indica il motivo della sospensione."
-  if [ "$MODE" = suspend ]; then
+  if [ "$MODE" = suspend ] && [ "$BRANCHES" = 1 ] && [ "$PUSH" = 1 ]; then
     local tf0 br; tf0="$(task_file "$ID")"; br="$(fm_get "$tf0" branch)"
     git ls-remote --exit-code --heads "$REMOTE" "$br" >/dev/null 2>&1 || info "Attenzione: il ramo $br non è su $REMOTE. Pushalo, così chi riprende il task trova il lavoro."
   fi
@@ -308,15 +343,18 @@ cmd_install_hooks() { git config core.hooksPath tools/hooks; chmod +x tools/hook
 _cur_task_id() {
   local id="${1:-}"
   [ -n "$id" ] || id="$(git rev-parse --abbrev-ref HEAD | sed -n "s#^${BRANCH_PREFIX}\(T-[0-9]*-[0-9]*\).*#\1#p")"
-  [ -n "$id" ] || die "Non sono su un ramo task: indica l'id (es. T-001-03)."
+  if [ -z "$id" ] && [ "$(cmd_mine | wc -l | tr -d ' ')" = 1 ]; then id="$(cmd_mine | cut -d' ' -f1)"; fi
+  [ -n "$id" ] || die "Non sono su un ramo task e non hai un solo task in corso: indica l'id (es. T-001-03)."
   echo "$id"
 }
 # Prima di toccare rami e develop: il task dev'essere in-progress e mio (o --force).
 # Lo stato valido è quello su $BASE_BRANCH remoto: sul ramo task il file può essere vecchio.
 _assert_mine() {
   local tf="$1" id="$2" st owner tmp; tmp="$(mktemp)"
-  git fetch -q "$REMOTE" "$BASE_BRANCH" 2>/dev/null || true
-  git show "$REMOTE/$BASE_BRANCH:$tf" > "$tmp" 2>/dev/null || cat "$tf" > "$tmp"
+  if [ "$PUSH" = 0 ]; then cat "$tf" > "$tmp"; else
+    git fetch -q "$REMOTE" "$BASE_BRANCH" 2>/dev/null || true
+    git show "$REMOTE/$BASE_BRANCH:$tf" > "$tmp" 2>/dev/null || cat "$tf" > "$tmp"
+  fi
   st="$(fm_get "$tmp" status)"; owner="$(fm_get "$tmp" owner)"; rm -f "$tmp"
   [ "$st" = in-progress ] || die "$id non è in-progress (stato: $st): niente da chiudere o sospendere."
   [ "$owner" = "$(me)" ] || [ "${FORCE:-0}" = 1 ] || die "$id è di $owner, non tuo. Usa --force solo se concordato."
@@ -329,10 +367,47 @@ _save_branch() {
   git diff --cached --quiet || git commit -q -m "$msg" || die "Commit fallito (controlla l'output sopra)."
   git push -q -u "$REMOTE" "$br" || die "Push del ramo $br fallito."
 }
+# Senza rami (BRANCHES=0): committa SOLO i file indicati dopo `--` più il file del task se l'hai modificato
+# (spunte dei criteri). Mai `git add -A`: la cartella può essere condivisa con altri agenti.
+_commit_own() {
+  local msg="$1" tf="$2"; shift 2
+  local files=("$@")
+  git diff --quiet -- "$tf" || files+=("$tf")
+  [ ${#files[@]} -gt 0 ] || return 0
+  git add -- "${files[@]}"
+  git diff --cached --quiet -- "${files[@]}" || git commit -q -m "$msg" -- "${files[@]}" || die "Commit fallito (controlla l'output sopra)."
+}
+_finish_local() {
+  local id="$1" tf title; shift
+  tf="$(task_file "$id")"; title="$(fm_get "$tf" title)"
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "$BASE_BRANCH" ] || die "Senza rami si lavora su '$BASE_BRANCH'."
+  _assert_mine "$tf" "$id"
+  _commit_own "$id: $title" "$tf" "$@"
+  ID="$id"; MODE=done; REASON=""
+  require_base; transact "task($id): done" _release_apply
+  ok "$id chiuso${*:+ (committati: $*)}.$([ "$PUSH" = 0 ] && echo ' Pusha quando vuoi.')"
+}
+_pause_local() {
+  local id="$1" reason="$2" tf; shift 2
+  tf="$(task_file "$id")"
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "$BASE_BRANCH" ] || die "Senza rami si lavora su '$BASE_BRANCH'."
+  _assert_mine "$tf" "$id"
+  _commit_own "$id: WIP ($reason)" "$tf" "$@"
+  ID="$id"; MODE=suspend; REASON="$reason"
+  require_base; transact "task($id): suspend" _release_apply
+  ok "$id sospeso${*:+ (committati: $*)}."
+}
+
 # UN SOLO COMANDO per chiudere: commit + push ramo + merge su develop + push + task done.
+# Senza rami: finish [T-NNN-NN] [--force] [-- file…]  → commit dei file indicati + task done.
 cmd_finish() {
   local id="" tf br title try a; FORCE=0
-  for a in "$@"; do case "$a" in --force) FORCE=1 ;; *) id="$a" ;; esac; done
+  local files=() rest=0
+  for a in "$@"; do
+    if [ "$rest" = 1 ]; then files+=("$a"); continue; fi
+    case "$a" in --) rest=1 ;; --force) FORCE=1 ;; *) id="$a" ;; esac
+  done
+  if [ "$BRANCHES" = 0 ]; then id="$(_cur_task_id "$id")"; _finish_local "$id" ${files[@]+"${files[@]}"}; return; fi
   id="$(_cur_task_id "$id")"; tf="$(task_file "$id")"; br="$(fm_get "$tf" branch)"
   _assert_mine "$tf" "$id"
   [ -n "$br" ] || die "$id non ha un ramo registrato."
@@ -355,8 +430,13 @@ cmd_finish() {
 # Sospende: salva+pusha il ramo e libera il task.
 cmd_pause() {
   local id="" reason="" br tf a; FORCE=0
-  for a in "$@"; do case "$a" in --force) FORCE=1 ;; T-[0-9]*-[0-9]*) [ -z "$id" ] && id="$a" || reason="$a" ;; *) reason="$a" ;; esac; done
-  [ -n "$reason" ] || die "Uso: task.sh pause [T-NNN-NN] \"motivo\" [--force]"
+  local files=() rest=0
+  for a in "$@"; do
+    if [ "$rest" = 1 ]; then files+=("$a"); continue; fi
+    case "$a" in --) rest=1 ;; --force) FORCE=1 ;; T-[0-9]*-[0-9]*) [ -z "$id" ] && id="$a" || reason="$a" ;; *) reason="$a" ;; esac
+  done
+  [ -n "$reason" ] || die "Uso: task.sh pause [T-NNN-NN] \"motivo\" [--force] [-- file…]"
+  if [ "$BRANCHES" = 0 ]; then id="$(_cur_task_id "$id")"; _pause_local "$id" "$reason" ${files[@]+"${files[@]}"}; return; fi
   id="$(_cur_task_id "$id")"; tf="$(task_file "$id")"; br="$(fm_get "$tf" branch)"
   _assert_mine "$tf" "$id"
   [ -n "$br" ] || die "$id non ha un ramo registrato."
@@ -372,16 +452,20 @@ Uso: tools/task.sh <comando>
 
   new-spec "Titolo"                     crea specs/SPEC-NNN-*.md (draft)
   new-task SPEC-NNN "Titolo" [--depends T-..,T-..]
-  freeze SPEC-NNN                       congela la spec (push su $BASE_BRANCH)
+  freeze SPEC-NNN                       congela la spec (commit su $BASE_BRANCH; push se PUSH=1)
   available                             task prenotabili adesso
-  claim T-NNN-NN [--no-branch]          prenota (push) e crea il ramo ${BRANCH_PREFIX}…
+  claim T-NNN-NN [--no-branch]          prenota (commit = lock; push e ramo ${BRANCH_PREFIX}… se PUSH/BRANCHES=1)
   finish [T-NNN-NN] [--force]           CHIUDI TUTTO: commit+push, merge su $BASE_BRANCH, push, task done
+  finish [T-NNN-NN] -- file…            (BRANCHES=0) committa solo quei file + spunte del task, task done
   pause [T-NNN-NN] "motivo" [--force]   sospendi: salva+pusha il ramo e libera il task
+  pause [T-NNN-NN] "motivo" -- file…    (BRANCHES=0) committa quei file come WIP e libera il task
   release T-NNN-NN --done               (basso livello) chiude il task (dopo il merge su $BASE_BRANCH)
   release T-NNN-NN --suspend "motivo"   libera il task, il ramo resta per chi riprende
   list [stato]  |  mine                 panoramica / i miei task
   check [--staged | --against <ref>]    validazioni (hook e CI)
   install-hooks                         attiva il pre-commit del repo
+
+Modalità (.taskflow): PUSH=$PUSH BRANCHES=$BRANCHES   owner: \$TASKFLOW_ME oppure git user.name
 EOF
 }
 
@@ -580,6 +664,17 @@ Tutto passa da `tools/task.sh` (su Windows: Git Bash).
 - `main` — release stabili.
 - `develop` — integrazione. Qui vivono anche le prenotazioni dei task (commit di metadati).
 - `task/T-NNN-NN-slug` — un ramo per task, PR verso `develop`.
+
+### Modalità locale (più agenti nella stessa cartella)
+Se `.taskflow` ha `PUSH=0` e `BRANCHES=0` (installazione con `--local`):
+- `freeze`, `claim`, `finish`, `pause`, `release` fanno **solo commit locali** su `develop`: niente push automatici,
+  niente pipeline a ogni prenotazione. Due operazioni contemporanee sono serializzate da `.git/taskflow.lock`:
+  se due agenti prenotano lo stesso task, il secondo si ferma. **Si pusha quando si vuole.**
+- Niente rami: si lavora tutti su `develop`. Il lock sui file sono i "File toccati" del task + le dipendenze.
+- Ogni agente usa un suo nome owner: `export TASKFLOW_ME=claude-code` (o `codex`, `andrea`…).
+- Chiudere: `task.sh finish T-NNN-NN -- file1 file2` → committa **solo** quei file (+ le spunte nel file del task) e chiude.
+  Sospendere: `task.sh pause T-NNN-NN "motivo" -- file…`.
+- Mai `git add -A`, `git add .`, `git commit -a`, `git stash`, `git checkout -- .`, `git reset --hard`: tocchi il lavoro dell'altro agente.
 
 ## Ciclo
 

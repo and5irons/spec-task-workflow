@@ -15,7 +15,8 @@ la documentazione per gli umani è nel `README.md` e, una volta installata, in `
 1. Ispeziona il repo: `git remote -v`, `git branch -a`. Ramo di integrazione = `develop` se esiste, altrimenti
    chiedi (o `main`). Hosting GitHub → `--ci github`, GitLab → `--ci gitlab`.
 2. Esegui l'installer **dalla cartella di questa skill**, sul progetto:
-   `bash <cartella-skill>/install.sh --stack godot|generic --base <ramo> --ci github|gitlab|none <progetto>`
+   `bash <cartella-skill>/install.sh --stack godot|generic --base <ramo> --ci github|gitlab|none [--local] <progetto>`
+   (`--local` se più agenti lavorano nella stessa cartella dello stesso PC: niente push automatici né rami)
    (stack `godot`: `.gdignore`, `.godot/` in `.gitignore`, template e regole Godot; `generic` per il resto).
    Se la skill non ha i file su disco, clona il repo della skill e usa il suo `install.sh`.
 3. Adatta: nei template e in `CLAUDE.md` sostituisci gli esempi con i moduli/path e le piattaforme del progetto
@@ -37,6 +38,10 @@ la documentazione per gli umani è nel `README.md` e, una volta installata, in `
 - **Chiudere**: `finish` dal ramo del task — commit, push, merge su develop, push, task `done`. Un solo comando.
 - **Sospendere**: `pause "motivo"` — salva e pusha il ramo, libera il task; chi lo riprende con `claim` lo ritrova.
 - `finish`/`pause` su un task non tuo si fermano prima di toccare develop; `--force` solo se l'utente dice che è concordato.
+- **Modalità locale** (`.taskflow` con `PUSH=0 BRANCHES=0`, installer `--local`): più agenti nella stessa cartella.
+  Lock = commit locale serializzato da `.git/taskflow.lock`, niente push né rami; usa sempre il tuo
+  `TASKFLOW_ME=<nome-agente>`; chiudi con `finish T-NNN-NN -- <solo i tuoi file>`; mai `git add -A`/`stash`/`reset --hard`;
+  non pushare (lo fa l'utente quando vuole). Su zsh elenca i file per esteso: `F="a b"; git add $F` non si spezza.
 - Mai modificare a mano `status/owner/claimed_at/branch` o il blocco `## Log`.
 - Prima di `finish`: spunta nel file del task solo i criteri davvero verificati, gli altri restano aperti con una nota.
 
@@ -51,5 +56,6 @@ la documentazione per gli umani è nel `README.md` e, una volta installata, in `
 | `X: unbound variable` su macOS | Bash 3.2: una variabile seguita da un carattere non ASCII (es. `$br…`). Usa sempre `${br}`. |
 | `.lock` sotto `.git` dopo un errore | Un git interrotto: se nessun git è in corso, togli il file `.lock` indicato. |
 | Hook non scatta | Ogni clone: `bash tools/task.sh install-hooks`. |
+| `Un'altra operazione task.sh è in corso` | Modalità locale: l'altro agente sta prenotando/chiudendo. Riprova; se è rimasto appeso, `rmdir .git/taskflow.lock`. |
 
 Test della skill: `bash tests/test.sh` (remoto locale, due colleghi, corsa sul claim).

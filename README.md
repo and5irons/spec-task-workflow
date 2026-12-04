@@ -193,10 +193,26 @@ Cosa installa: `tools/task.sh`, `tools/hooks/pre-commit`, `specs/_TEMPLATE.md`, 
 | `task.sh claim T-NNN-NN` | prenota (push = lock) e crea il ramo `task/…` |
 | **`task.sh finish`** | **chiude tutto: commit + push + merge su develop + push + task done** |
 | `task.sh pause "motivo"` | sospende: salva e pusha il ramo, libera il task |
+| `task.sh finish T-.. -- file…` | (modalità locale) committa solo quei file e chiude il task |
 | `task.sh list [stato]` · `mine` · `check` | panoramica, i miei task, validazioni |
 
 `finish` e `pause` si fermano prima di toccare develop se il task non è tuo; `--force` solo se concordato.
 Il dettaglio è in [`WORKFLOW.md`](scaffold/common/WORKFLOW.md), che viene copiato nel progetto.
+
+## Modalità locale: più agenti nella stessa cartella
+Quando sullo stesso PC lavorano due agenti (es. Claude e Codex) nella **stessa cartella**, i rami e il push a ogni
+prenotazione non servono: basta il commit. Installa con `--local` (o metti `PUSH=0` e `BRANCHES=0` in `.taskflow`).
+
+```bash
+export TASKFLOW_ME=claude-code              # ogni agente il suo nome owner
+bash tools/task.sh claim T-002-01           # commit locale = lock (mutex .git/taskflow.lock)
+# … lavoro sui soli "File toccati" …
+bash tools/task.sh finish T-002-01 -- src/scene/Canvas.tsx src/scene/coords.ts
+git push                                    # quando vuoi: una sola pipeline
+```
+
+Due claim contemporanei dello stesso task: vince il primo, il secondo si ferma. `finish`/`pause` committano solo i file
+indicati: niente `git add -A` sul lavoro dell'altro agente.
 
 ## Garanzie
 - Spec congelata ⇒ non modificabile (pre-commit locale + CI sulla PR).

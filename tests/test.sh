@@ -87,6 +87,38 @@ t "il perdente vede chi l'ha preso" bash -c "grep -q 'già prenotato' $T/ra $T/r
 g $A pull -q origin develop 2>/dev/null
 t "owner unico su develop" bash -c "bash $A/tools/task.sh list | grep -c 'T-001-01 *in-progress' | grep -qx 1"
 
+echo "Modalità locale: due agenti nella stessa cartella, niente push"
+W="$T/local"; git clone -q "$T/remote.git" "$W" 2>/dev/null; g $W config user.name andrea; g $W config user.email a@x.it
+g $W switch -q develop 2>/dev/null || g $W switch -q -c develop origin/develop
+( cd $W && bash tools/task.sh install-hooks >/dev/null )
+sed -i.bak -e 's/^PUSH=.*/PUSH=0/' -e 's/^BRANCHES=.*/BRANCHES=0/' $W/.taskflow; rm -f $W/.taskflow.bak
+grep -q '^PUSH=0' $W/.taskflow || printf 'PUSH=0\nBRANCHES=0\n' >> $W/.taskflow
+g $W add .taskflow; g $W commit -qm "modalità locale"
+REMOTE_PRIMA="$(git -C $T/remote.git rev-parse develop)"
+cd $W
+bash tools/task.sh new-spec "Locale" >/dev/null; bash tools/task.sh new-task SPEC-002 "Uno" >/dev/null; bash tools/task.sh new-task SPEC-002 "Due" >/dev/null
+g $W add specs tasks; g $W commit -qm "spec locale"
+t "freeze locale"          bash tools/task.sh freeze SPEC-002
+( cd $W && TASKFLOW_ME=agente-a bash tools/task.sh claim T-002-01 >"$T/la" 2>&1; echo $? >"$T/la.rc" ) &
+( cd $W && TASKFLOW_ME=agente-b bash tools/task.sh claim T-002-01 >"$T/lb" 2>&1; echo $? >"$T/lb.rc" ) &
+wait
+t "locale: un solo vincitore" bash -c "[ \$(( \$(cat $T/la.rc) + \$(cat $T/lb.rc) )) -eq 1 ]"
+t "locale: il perdente vede chi l'ha preso" bash -c "grep -q 'già prenotato' $T/la $T/lb"
+t "locale: nessun lock appeso" test ! -d $W/.git/taskflow.lock
+t "locale: niente ramo, resto su develop" test "$(g $W rev-parse --abbrev-ref HEAD)" = develop
+if [ "$(cat $T/la.rc)" = 0 ]; then VINCE=agente-a; PERDE=agente-b; else VINCE=agente-b; PERDE=agente-a; fi
+echo "mio" > $W/mio.txt; echo "dell'altro agente" > $W/altrui.txt
+nt "locale: finish sul task di un altro bloccato" env TASKFLOW_ME=$PERDE bash tools/task.sh finish T-002-01 -- mio.txt
+t "locale: finish -- file" env TASKFLOW_ME=$VINCE bash tools/task.sh finish T-002-01 -- mio.txt
+t "locale: committato solo il mio file" bash -c "git -C $W show develop:mio.txt >/dev/null && ! git -C $W show develop:altrui.txt 2>/dev/null"
+t "locale: file altrui intatto e non tracciato" bash -c "test -f $W/altrui.txt && git -C $W status --short | grep -q '?? altrui.txt'"
+t "locale: T-002-01 done" bash -c "bash $W/tools/task.sh list | grep -q 'T-002-01 *done'"
+t "locale: claim T-002-02" env TASKFLOW_ME=agente-b bash tools/task.sh claim T-002-02
+echo "wip" > $W/wip2.txt
+t "locale: pause -- file (senza id: unico task in corso)" env TASKFLOW_ME=agente-b bash tools/task.sh pause "mi fermo" -- wip2.txt
+t "locale: T-002-02 suspended" bash -c "bash $W/tools/task.sh list | grep -q 'T-002-02 *suspended'"
+t "locale: develop remoto mai toccato" test "$(git -C $T/remote.git rev-parse develop)" = "$REMOTE_PRIMA"
+
 echo "Stack godot e update"
 G="$T/godot"; git init -q "$G"; g $G config user.name g; g $G config user.email g@x.it
 t "install godot"          bash "$HERE/install.sh" --stack godot --base main --ci none "$G"
@@ -94,5 +126,8 @@ t ".gdignore in specs"     test -f $G/specs/.gdignore
 t ".gitignore .godot/"     grep -qx '.godot/' $G/.gitignore
 t ".taskflow base=main"    grep -q 'BASE_BRANCH=main' $G/.taskflow
 t "update"                 bash "$HERE/install.sh" --update "$G"
+L2="$T/loc2"; git init -q "$L2"; g $L2 config user.name l; g $L2 config user.email l@x.it
+t "install --local"        bash "$HERE/install.sh" --local --ci none "$L2"
+t ".taskflow PUSH=0 BRANCHES=0" bash -c "grep -qx PUSH=0 $L2/.taskflow && grep -qx BRANCHES=0 $L2/.taskflow"
 echo
 echo "Risultato: $PASS ok, $FAILN falliti"; [ "$FAILN" = 0 ]
