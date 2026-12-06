@@ -171,9 +171,9 @@ tocca solo i file elencati, non modifica mai una spec congelata.
 
 ## Installazione in un progetto
 ```bash
-git clone https://github.com/and5irons/spec-task-workflow.git /percorso/delle/skill/spec-task-workflow
+git clone https://github.com/and5irons/spec-task-workflow.git ~/spec-task-workflow
 cd /percorso/del/tuo/progetto            # un repository git
-bash /percorso/delle/skill/spec-task-workflow/install.sh --stack godot
+~/spec-task-workflow/install.sh --stack godot      # oppure: --stack generic
 git add -A && git commit -m "chore: flusso spec/task" && git push
 ```
 Opzioni: `--stack godot|generic`, `--base <ramo>` (default `develop`), `--ci github|gitlab|none`,
