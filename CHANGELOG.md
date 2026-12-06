@@ -1,5 +1,9 @@
 # Changelog
 
+## Non rilasciato
+
+- La prenotazione locale controlla l'indice Git dopo aver acquisito il mutex, così attende il commit della prenotazione concorrente prima di leggere lo stato.
+
 ## 1.2.0
 - **Modalità locale** per più agenti nella stessa cartella (`.taskflow`: `PUSH=0`, `BRANCHES=0`; installer `--local`):
   `freeze`/`claim`/`finish`/`pause`/`release` fanno solo commit locali, serializzati da un mutex `.git/taskflow.lock`

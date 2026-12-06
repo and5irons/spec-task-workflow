@@ -102,8 +102,13 @@ t "freeze locale"          bash tools/task.sh freeze SPEC-002
 ( cd $W && TASKFLOW_ME=agente-a bash tools/task.sh claim T-002-01 >"$T/la" 2>&1; echo $? >"$T/la.rc" ) &
 ( cd $W && TASKFLOW_ME=agente-b bash tools/task.sh claim T-002-01 >"$T/lb" 2>&1; echo $? >"$T/lb.rc" ) &
 wait
-t "locale: un solo vincitore" bash -c "[ \$(( \$(cat $T/la.rc) + \$(cat $T/lb.rc) )) -eq 1 ]"
-t "locale: il perdente vede chi l'ha preso" bash -c "grep -q 'già prenotato' $T/la $T/lb"
+t "locale: un solo vincitore" bash -c '
+  a="$(cat "$1/la.rc")"; b="$(cat "$1/lb.rc")"
+  [ "$a:$b" = 0:1 ] || [ "$a:$b" = 1:0 ] || { printf "Codici di uscita: %s %s\n" "$a" "$b"; cat "$1/la" "$1/lb"; exit 1; }
+' _ "$T"
+t "locale: il perdente vede chi l'ha preso" bash -c '
+  grep -q "già prenotato" "$1/la" "$1/lb" || { cat "$1/la" "$1/lb"; exit 1; }
+' _ "$T"
 t "locale: nessun lock appeso" test ! -d $W/.git/taskflow.lock
 t "locale: niente ramo, resto su develop" test "$(g $W rev-parse --abbrev-ref HEAD)" = develop
 if [ "$(cat $T/la.rc)" = 0 ]; then VINCE=agente-a; PERDE=agente-b; else VINCE=agente-b; PERDE=agente-a; fi

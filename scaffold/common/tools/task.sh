@@ -61,10 +61,16 @@ sync_base() { [ "$PUSH" = 0 ] && return 0; git pull -q --rebase --autostash "$RE
 
 # Mutex di cartella: due task.sh nella stessa cartella non modificano spec/task insieme.
 LOCKDIR=".git/taskflow.lock"
+LOCK_HELD=0
 lock() {
+  [ "$LOCK_HELD" = 0 ] || return 0
   local i
   for i in $(seq 1 50); do
-    if mkdir "$LOCKDIR" 2>/dev/null; then trap 'rmdir "$LOCKDIR" 2>/dev/null || true' EXIT; return 0; fi
+    if mkdir "$LOCKDIR" 2>/dev/null; then
+      LOCK_HELD=1
+      trap 'rmdir "$LOCKDIR" 2>/dev/null || true' EXIT
+      return 0
+    fi
     sleep 0.2
   done
   die "Un'altra operazione task.sh è in corso ($LOCKDIR). Se è rimasta appesa: rmdir $LOCKDIR"
@@ -151,6 +157,8 @@ _claim_apply() {
 }
 cmd_claim() {
   ID="${1:-}"; [ -n "$ID" ] || die "Uso: task.sh claim T-NNN-NN [--no-branch]"
+  # In locale il controllo dell'indice va serializzato con il commit del collega.
+  if [ "$PUSH" = 0 ]; then lock; fi
   require_base; transact "task($ID): claim by $(me)" _claim_apply
   local tf br; tf="$(task_file "$ID")"; br="$(fm_get "$tf" branch)"
   ok "$ID prenotato da $(me)."
