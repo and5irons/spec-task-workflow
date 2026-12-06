@@ -1,0 +1,14 @@
+name: test
+on: [push, pull_request]
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]   # macos = bash 3.2
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash --version | head -1 && bash tests/test.sh
+      - name: dist/SKILL.single.md allineato alla cartella
+        run: python3 tools/build-single.py && git diff --exit-code dist/
