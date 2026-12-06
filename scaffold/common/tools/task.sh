@@ -68,7 +68,8 @@ lock() {
   for i in $(seq 1 50); do
     if mkdir "$LOCKDIR" 2>/dev/null; then
       LOCK_HELD=1
-      trap 'rmdir "$LOCKDIR" 2>/dev/null || true' EXIT
+      # Il mutex appartiene alla shell che esegue il comando, non alle sue sostituzioni.
+      trap '[ "$BASH_SUBSHELL" -ne 0 ] || rmdir "$LOCKDIR" 2>/dev/null || true' EXIT
       return 0
     fi
     sleep 0.2

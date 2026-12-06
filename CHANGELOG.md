@@ -2,7 +2,7 @@
 
 ## Non rilasciato
 
-- La prenotazione locale controlla l'indice Git dopo aver acquisito il mutex, così attende il commit della prenotazione concorrente prima di leggere lo stato.
+- La prenotazione locale controlla l'indice Git dopo aver acquisito il mutex. Il mutex viene rilasciato dalla shell del comando, dopo il commit.
 
 ## 1.2.0
 - **Modalità locale** per più agenti nella stessa cartella (`.taskflow`: `PUSH=0`, `BRANCHES=0`; installer `--local`):
