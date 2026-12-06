@@ -5,6 +5,35 @@ tutto con git e un solo script. Nessuna dipendenza oltre a `git`, `bash`, `awk`,
 
 Regola d'oro: **nessuno sviluppa senza una spec congelata e un task prenotato da sé.**
 
+## Esempio d'uso
+
+Vuoi aggiungere un filtro per stato alla lista ordini. Apri l'agente nel repository
+del progetto. Se manca `.taskflow`, parti dall'[installazione](#installazione-in-un-progetto).
+
+1. Con il prompt qui sotto l'agente prepara una spec in bozza ed esamina i file coinvolti.
+   Può proporre un task per la logica del filtro con i relativi test e un secondo per
+   collegare il filtro alla schermata, se i due interventi si possono verificare separatamente.
+2. Controlla i criteri, i file e le dipendenze. Registra la bozza sul ramo di integrazione,
+   pubblicala se il flusso usa un remoto e congela la spec con
+   `bash tools/task.sh freeze SPEC-NNN`, usando l'ID effettivo.
+3. Usa `bash tools/task.sh available` per vedere i task prenotabili. Scegline uno con
+   `bash tools/task.sh claim T-NNN-NN` e lavora sui file indicati. Dopo aver verificato
+   i criteri, chiudi il task con `finish` secondo la modalità configurata nel progetto.
+
+### Prompt da copiare
+
+```text
+Usa la skill spec-task-workflow nel repository aperto.
+Prepara la spec per aggiungere alla lista ordini il filtro Tutti, In corso e Completati.
+La vista iniziale mostra tutti gli ordini. Selezionare uno stato mostra solo gli ordini
+di quello stato. Se non ci sono risultati, usa il messaggio di lista vuota del progetto.
+
+Leggi il codice e la configurazione .taskflow. Adatta il piano allo stack che trovi.
+Crea una spec in bozza e task atomici con file coinvolti, dipendenze reali, criteri
+osservabili e comandi di verifica mirati. Indicami quale task partirebbe per primo.
+Fermati alla bozza e mostrami la spec e i task per l'approvazione del freeze.
+```
+
 ## Il flusso
 
 ```mermaid
